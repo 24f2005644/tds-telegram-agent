@@ -18,6 +18,12 @@ The bot sent the task message below. Do exactly what it asks, then write the rep
 - Follow formats literally: "no trailing newline" means write with `printf '%s'` or Python `write()` without `\n`.
 - Verify results yourself (e.g. re-run `git hash-object`, re-read files) before answering.
 
+## When NOT to answer
+Write exactly `SKIP: <reason>` to `work/reply.txt` instead of an answer when:
+- the task asks for the student's own guess, estimate, opinion, vote or prediction (these are the human's call);
+- the task is a result, reminder, score or listing rather than something to do;
+- you cannot complete the task correctly. A wrong answer is worse than none.
+
 ## Output
 Write the exact text to send back to the bot into `work/reply.txt` (no extra commentary), for example
 `/answer awake-995b75d7df <hash>` or `/test_agent <hash>`. It will be sent as a reply to the task message.

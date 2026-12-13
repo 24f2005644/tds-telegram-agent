@@ -148,7 +148,9 @@ async def main():
     await client.send_message(bot, "/games")
     await asyncio.sleep(8)
 
-    msgs = [m async for m in client.iter_messages(bot, limit=LOOKBACK) if not m.out]
+    everything = [m async for m in client.iter_messages(bot, limit=LOOKBACK)]
+    msgs = [m for m in everything if not m.out]
+    mine = [m for m in everything if m.out]  # what the student (or this agent) already sent
     now = datetime.now(IST)
     games = [m for m in msgs if m.date > datetime.now(timezone.utc) - timedelta(seconds=30) and not TASK_MARKERS.search(m.message or "")]
     if games:
@@ -156,13 +158,22 @@ async def main():
     tasks = [m for m in reversed(msgs) if TASK_MARKERS.search(m.message or "")]
     log(f"{len(msgs)} bot messages scanned, {len(tasks)} look like tasks")
     for m in tasks:
+        text = m.message or ""
         key = task_key(m)
         rec = state["answered"].get(key)
-        if rec and rec.get("sent"):
+        if rec and (rec.get("sent") or rec.get("skipped")):
             continue
+        if key.startswith("msg") and "Send /test_agent" not in text:
+            continue  # no task ID: a reminder, result or listing, not something to answer
         dl = deadline_of(m)
-        if dl and dl < now:
-            continue  # expired
+        if dl is None or dl < now:
+            continue  # only act on tasks with a clear deadline that has not passed
+        # Never override the student's own answer: skip if anything was already sent for this task.
+        if any(x.id > m.id and (getattr(x, "reply_to_msg_id", None) == m.id or f"/answer {key}" in (x.message or "")) for x in mine):
+            state["answered"][key] = {"skipped": "already answered by the student"}
+            save_state(state)
+            log(f"task {key}: already answered, skipping")
+            continue
         if rec and rec.get("tries", 0) >= 2:
             continue
         log(f"task {key} (msg {m.id}), deadline {dl:%d %b %H:%M} IST" if dl else f"task {key} (msg {m.id}), no deadline found")
@@ -173,6 +184,11 @@ async def main():
         if not reply:
             log(f"task {key}: agent produced no reply")
             save_state(state)
+            continue
+        if reply.strip().upper().startswith("SKIP"):
+            rec["skipped"] = reply[:300]
+            save_state(state)
+            log(f"task {key}: agent chose to skip ({reply[:200]})")
             continue
         if DRY_RUN:
             log(f"DRY RUN, would reply to {key}: {reply[:300]}")
