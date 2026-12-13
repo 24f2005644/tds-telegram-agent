@@ -145,8 +145,9 @@ async def main():
     if os.environ.get("TEST_AGENT") == "true":
         await client.send_message(bot, "/test_agent")
         log("sent /test_agent")
-    await client.send_message(bot, "/games")
-    await asyncio.sleep(8)
+    if os.environ.get("SEND_GAMES", "true") == "true":
+        await client.send_message(bot, "/games")
+        await asyncio.sleep(8)
 
     everything = [m async for m in client.iter_messages(bot, limit=LOOKBACK)]
     msgs = [m for m in everything if not m.out]

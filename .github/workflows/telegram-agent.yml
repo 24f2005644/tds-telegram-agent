@@ -13,9 +13,13 @@ on:
         description: "Solve but do not send replies"
         type: boolean
         default: false
+      rounds:
+        description: "Checks in this run, 15 minutes apart (1 = single check, no chaining)"
+        default: "22"
 
 permissions:
   contents: write
+  actions: write   # lets each run start the next one (GitHub cron is unreliable on new repos)
 
 concurrency:
   group: telegram-agent
@@ -24,8 +28,11 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 350
     steps:
+      - name: Note start time
+        run: echo "JOB_START=$(date -u +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -37,25 +44,41 @@ jobs:
           pip install --quiet telethon requests pandas numpy playwright
           python -m playwright install --with-deps chromium
 
-      - name: Check the bot and answer tasks
+      - name: Check the bot every 15 minutes and answer tasks
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_SESSION: ${{ secrets.TG_SESSION }}
           AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
-          TEST_AGENT: ${{ github.event.inputs.test_agent || 'false' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          ROUNDS: ${{ github.event.inputs.rounds || '22' }}
         run: |
           if [ -n "${{ vars.AGENT_MODELS }}" ]; then export AGENT_MODELS="${{ vars.AGENT_MODELS }}"; fi
           git config user.name "telegram-agent-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python bot_agent.py
+          export TEST_AGENT="${{ github.event.inputs.test_agent || 'false' }}"
+          for i in $(seq 1 "$ROUNDS"); do
+            t0=$(date -u +%s)
+            # /games once an hour; new task messages are read every check anyway
+            if [ $(( (i - 1) % 4 )) -eq 0 ]; then export SEND_GAMES=true; else export SEND_GAMES=false; fi
+            python bot_agent.py || echo "check $i failed"
+            export TEST_AGENT=false   # only on the first check
+            git add state.json 2>/dev/null || true
+            if ! git diff --cached --quiet; then
+              git commit -qm "Update answered tasks" && git pull -q --rebase origin main && git push -q origin HEAD || echo "state push failed"
+            fi
+            if [ "$i" -lt "$ROUNDS" ]; then
+              wait=$(( 900 - ($(date -u +%s) - t0) )); [ "$wait" -gt 0 ] && sleep "$wait"
+            fi
+          done
 
-      - name: Save state
-        if: always()
+      - name: Start the next run
+        if: always() && (github.event.inputs.rounds || '22') != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git add state.json 2>/dev/null || true
-          if ! git diff --cached --quiet; then
-            git commit -m "Update answered tasks"
-            git pull --rebase --quiet origin main && git push --quiet origin HEAD
-          fi
+          # If this run ended early (crash), wait so runs start at most every 15 minutes.
+          elapsed=$(( $(date -u +%s) - JOB_START ))
+          if [ "$elapsed" -lt 900 ]; then sleep $(( 900 - elapsed )); fi
+          gh workflow run telegram-agent.yml --ref main -f rounds=22
+          echo "Started the next run"
