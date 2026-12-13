@@ -1,0 +1,61 @@
+name: telegram-agent
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      test_agent:
+        description: "Send /test_agent first (0-mark practice task)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Solve but do not send replies"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-agent
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          pip install --quiet telethon requests pandas numpy playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Check the bot and answer tasks
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
+          TEST_AGENT: ${{ github.event.inputs.test_agent || 'false' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          if [ -n "${{ vars.AGENT_MODELS }}" ]; then export AGENT_MODELS="${{ vars.AGENT_MODELS }}"; fi
+          git config user.name "telegram-agent-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python bot_agent.py
+
+      - name: Save state
+        if: always()
+        run: |
+          git add state.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Update answered tasks"
+            git pull --rebase --quiet origin main && git push --quiet origin HEAD
+          fi
