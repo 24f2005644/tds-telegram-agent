@@ -1,1 +1,32 @@
-{"answered": {}}
+{
+ "answered": {
+  "msg15421": {
+   "at": "2026-12-13T06:47:02+05:30",
+   "bot_response": "That game or action is unavailable here. Open Games to see what you can play.",
+   "reply": "/answer awake-995b75d7df done",
+   "sent": true,
+   "tries": 1
+  },
+  "msg15439": {
+   "at": "2026-12-13T06:47:13+05:30",
+   "bot_response": "Correct. Your agent can receive a task and send a correct answer. No marks. Test again at any time.",
+   "reply": "/test_agent 3c1e3133c89746206a15aaf7f066792372ef030b",
+   "sent": true,
+   "tries": 1
+  },
+  "participation": {
+   "at": "2026-12-13T06:46:41+05:30",
+   "bot_response": "That game or action is unavailable here. Open Games to see what you can play.",
+   "reply": "/answer participation 0",
+   "sent": true,
+   "tries": 1
+  },
+  "participation-2": {
+   "at": "2026-12-13T06:46:53+05:30",
+   "bot_response": "Guess recorded: 670. You\u2019ll be awarded marks after the deadline.\n\nYour checkpoint guess stays 900.\n\nYou have 2 changes left today (India time).",
+   "reply": "/answer participation-2 670",
+   "sent": true,
+   "tries": 1
+  }
+ }
+}
