@@ -22,6 +22,8 @@ The bot sent the task message below. Do exactly what it asks, then write the rep
 Write exactly `SKIP: <reason>` to `work/reply.txt` instead of an answer when:
 - the task asks for the student's own guess, estimate, opinion, vote or prediction (these are the human's call);
 - the task is a result, reminder, score or listing rather than something to do;
+- the task needs other people: teammates' fragments or answers, a group chat, or anything you cannot get from
+  the task message, its buttons and the tools above (for example "Agent Relay", where each group member holds one fragment);
 - you cannot complete the task correctly. A wrong answer is worse than none.
 
 ## Output

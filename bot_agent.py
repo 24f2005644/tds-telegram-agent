@@ -164,13 +164,27 @@ async def main():
         rec = state["answered"].get(key)
         if rec and (rec.get("sent") or rec.get("skipped")):
             continue
-        if key.startswith("msg") and "Send /test_agent" not in text:
-            continue  # no task ID: a reminder, result or listing, not something to answer
+        recent = m.date > datetime.now(timezone.utc) - timedelta(hours=24)
+        title = (text.strip().splitlines() or [""])[0][:70]
         dl = deadline_of(m)
+        if key.startswith("msg") and "Send /test_agent" not in text and not (recent and dl and dl > now):
+            if recent:
+                log(f"skip msg {m.id} ({title!r}): no task ID and no open deadline")
+            continue  # no task ID and not open: a reminder, result or listing, not something to answer
         if dl is None or dl < now:
+            if recent:
+                log(f"skip {key} ({title!r}): " + ("no deadline found" if dl is None else f"deadline {dl:%d %b %H:%M} passed"))
             continue  # only act on tasks with a clear deadline that has not passed
         # Never override the student's own answer: skip if anything was already sent for this task.
-        if any(x.id > m.id and (getattr(x, "reply_to_msg_id", None) == m.id or f"/answer {key}" in (x.message or "")) for x in mine):
+        def answered_by_student(x):
+            if x.id <= m.id:
+                return False
+            body = x.message or ""
+            if getattr(x, "reply_to_msg_id", None) == m.id or f"/answer {key}" in body:
+                return True
+            # a task without an ID is answered with a plain message, so any non-command message after it counts
+            return key.startswith("msg") and "Send /test_agent" not in text and bool(body) and not body.startswith("/")
+        if any(answered_by_student(x) for x in mine):
             state["answered"][key] = {"skipped": "already answered by the student"}
             save_state(state)
             log(f"task {key}: already answered, skipping")
