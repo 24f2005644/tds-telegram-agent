@@ -34,6 +34,9 @@
   "msg15802": {
    "tries": 2
   },
+  "msg15806": {
+   "tries": 1
+  },
   "participation": {
    "at": "2026-12-13T06:46:41+05:30",
    "bot_response": "That game or action is unavailable here. Open Games to see what you can play.",
