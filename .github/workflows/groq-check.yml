@@ -1,0 +1,29 @@
+name: groq-check
+
+# Manual test: runs agent.py on a tiny prompt (no Telegram) to confirm the model keys work.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: groq-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet requests
+      - name: Ask the agent to write a one-line reply
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
+        run: |
+          mkdir -p work
+          printf 'Use write_file to write the text "groq ok" to work/reply.txt, then answer DONE.\n' > work/p.md
+          python agent.py work/p.md; echo "exit code $?"
+          echo "reply.txt: $(cat work/reply.txt 2>/dev/null || echo MISSING)"

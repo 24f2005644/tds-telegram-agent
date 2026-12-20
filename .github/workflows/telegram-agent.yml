@@ -50,6 +50,7 @@ jobs:
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_SESSION: ${{ secrets.TG_SESSION }}
           AIPIPE_TOKEN: ${{ secrets.AIPIPE_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           ROUNDS: ${{ github.event.inputs.rounds || '22' }}
         run: |

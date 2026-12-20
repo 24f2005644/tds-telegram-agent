@@ -5,10 +5,10 @@ Runs in GitHub Actions every 15 minutes, logged in as the student's own Telegram
   1. optionally sends /test_agent (TEST_AGENT=true) and always sends /games;
   2. reads recent messages from the bot;
   3. for every task message not yet answered and not past its deadline, runs agent.py
-     (AI Pipe models with shell/git/browser tools) to produce the reply text;
+     (Groq free models first, then AI Pipe, with shell/git/browser tools) to produce the reply text;
   4. replies to that exact task message, records the task in state.json, logs the bot's response.
 
-Secrets (env): TG_API_ID, TG_API_HASH, TG_SESSION, AIPIPE_TOKEN.
+Secrets (env): TG_API_ID, TG_API_HASH, TG_SESSION, GROQ_API_KEY, AIPIPE_TOKEN.
 """
 import asyncio
 import json
@@ -30,6 +30,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 LOOKBACK = int(os.environ.get("LOOKBACK", "40"))  # bot messages to scan each run
 AGENT_TIMEOUT = int(os.environ.get("AGENT_TIMEOUT", "1200"))
 DRY_RUN = os.environ.get("DRY_RUN", "") == "true"  # solve but do not send
+LAST_NO_BUDGET = False  # set by run_agent when agent.py exits with code 3
 
 TASK_MARKERS = re.compile(r"Reply to this message to submit|/answer\s+\S+|Send /test_agent|Deadline:", re.I)
 SUBMIT_ID = re.compile(r"submit to ([\w.-]+)", re.I)
@@ -122,10 +123,13 @@ def run_agent(task_text, links, deadline):
     pfile = os.path.join(WORK, "task_prompt_full.md")
     open(pfile, "w", encoding="utf-8").write(prompt)
     t = time.time()
+    global LAST_NO_BUDGET
+    LAST_NO_BUDGET = False
     try:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "agent.py"), pfile], cwd=ROOT, env=env,
                            capture_output=True, text=True, timeout=AGENT_TIMEOUT)
         print((r.stdout or "")[-5000:], (r.stderr or "")[-1500:], flush=True)
+        LAST_NO_BUDGET = r.returncode == 3
     except subprocess.TimeoutExpired:
         log("agent timed out")
     log(f"agent took {time.time()-t:.0f}s")
@@ -194,6 +198,10 @@ async def main():
         log(f"task {key} (msg {m.id}), deadline {dl:%d %b %H:%M} IST" if dl else f"task {key} (msg {m.id}), no deadline found")
         links = await button_links(client, bot, m)
         reply = run_agent(m.message or "", links, dl)
+        if not reply and LAST_NO_BUDGET:
+            # no model could be reached (budgets/daily limits used up): not the task's fault, so don't use up a try
+            log(f"task {key}: no AI budget left right now, will try again next check")
+            continue
         rec = state["answered"].setdefault(key, {"tries": 0})
         rec["tries"] = rec.get("tries", 0) + 1
         if not reply:
