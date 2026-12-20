@@ -7,6 +7,8 @@ Runs in GitHub Actions every 15 minutes, logged in as the student's own Telegram
   3. for every task message not yet answered and not past its deadline, runs agent.py
      (Groq free models first, then AI Pipe, with shell/git/browser tools) to produce the reply text;
   4. replies to that exact task message, records the task in state.json, logs the bot's response.
+  Agent Relay questions are handled separately, without AI, by relay.py (shares the fragment in the
+  P2 group, collects the teammates' fragments, submits the trio).
 
 Secrets (env): TG_API_ID, TG_API_HASH, TG_SESSION, GROQ_API_KEY, AIPIPE_TOKEN.
 """
@@ -21,6 +23,8 @@ from datetime import datetime, timedelta, timezone
 
 from telethon import TelegramClient, functions
 from telethon.sessions import StringSession
+
+from relay import handle_relay, is_relay_question
 
 BOT = os.environ.get("TG_BOT", "tdsiitmbot")
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -160,7 +164,12 @@ async def main():
     games = [m for m in msgs if m.date > datetime.now(timezone.utc) - timedelta(seconds=30) and not TASK_MARKERS.search(m.message or "")]
     if games:
         log("/games reply:", (games[-1].message or "")[:600].replace("\n", " | "))
-    tasks = [m for m in reversed(msgs) if TASK_MARKERS.search(m.message or "")]
+    try:
+        await handle_relay(client, bot, msgs, mine, state, log, deadline_of, dry_run=DRY_RUN)
+    except Exception as e:
+        log("relay step failed:", type(e).__name__, str(e)[:200])
+    save_state(state)
+    tasks = [m for m in reversed(msgs) if TASK_MARKERS.search(m.message or "") and not is_relay_question(m.message)]
     log(f"{len(msgs)} bot messages scanned, {len(tasks)} look like tasks")
     for m in tasks:
         text = m.message or ""
